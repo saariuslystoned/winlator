@@ -107,17 +107,54 @@ Java_com_winlator_cmod_xserver_Drawable_copyArea(JNIEnv *env, jclass obj, jshort
         return;
     }
 
+    if (width <= 0 || height <= 0 || srcX < 0 || srcY < 0 || dstX < 0 || dstY < 0 || srcStride <= 0 || dstStride <= 0) {
+        return;
+    }
+
     jlong srcLength = (*env)->GetDirectBufferCapacity(env, srcData);
     jlong dstLength = (*env)->GetDirectBufferCapacity(env, dstData);
+    if (srcLength <= 0 || dstLength <= 0) {
+        return;
+    }
 
-    if (srcX != 0 || srcY != 0 || dstX != 0 || dstY != 0 || srcLength != dstLength) {
-        int copyAmount = width * 4;
-        for (int16_t y = 0; y < height; y++) {
-            memcpy(dstDataAddr + (dstX + (y + dstY) * dstStride) * 4,
-                   srcDataAddr + (srcX + (y + srcY) * srcStride) * 4, copyAmount);
+    jlong copyAmount = (jlong)width * 4;
+    if (srcX == 0 && srcY == 0 && dstX == 0 && dstY == 0 &&
+        srcStride == dstStride && width == srcStride &&
+        srcLength == dstLength && (jlong)height * dstStride * 4 == dstLength) {
+        if (srcDataAddr == dstDataAddr) {
+            memmove(dstDataAddr, srcDataAddr, (size_t)dstLength);
+        } else {
+            memcpy(dstDataAddr, srcDataAddr, (size_t)dstLength);
+        }
+        return;
+    }
+
+    jlong srcLastOffset = ((jlong)srcX + (jlong)(height - 1 + srcY) * srcStride) * 4;
+    jlong dstLastOffset = ((jlong)dstX + (jlong)(height - 1 + dstY) * dstStride) * 4;
+    if ((jlong)srcX + width > srcStride || (jlong)dstX + width > dstStride ||
+        srcLastOffset + copyAmount > srcLength || dstLastOffset + copyAmount > dstLength) {
+        printf("Error: Out-of-bounds copyArea (size=%dx%d src=%d,%d/%d dst=%d,%d/%d)\n",
+               width, height, srcX, srcY, srcStride, dstX, dstY, dstStride);
+        return;
+    }
+
+    bool sameBuf = (srcDataAddr == dstDataAddr);
+    if (sameBuf && dstY > srcY) {
+        for (int16_t y = height - 1; y >= 0; y--) {
+            memmove(dstDataAddr + ((jlong)dstX + (jlong)(y + dstY) * dstStride) * 4,
+                    srcDataAddr + ((jlong)srcX + (jlong)(y + srcY) * srcStride) * 4,
+                    (size_t)copyAmount);
         }
     } else {
-        memcpy(dstDataAddr, srcDataAddr, dstLength);
+        for (int16_t y = 0; y < height; y++) {
+            uint8_t *dstRow = dstDataAddr + ((jlong)dstX + (jlong)(y + dstY) * dstStride) * 4;
+            uint8_t *srcRow = srcDataAddr + ((jlong)srcX + (jlong)(y + srcY) * srcStride) * 4;
+            if (sameBuf) {
+                memmove(dstRow, srcRow, (size_t)copyAmount);
+            } else {
+                memcpy(dstRow, srcRow, (size_t)copyAmount);
+            }
+        }
     }
 }
 
@@ -132,6 +169,23 @@ Java_com_winlator_cmod_xserver_Drawable_copyAreaOp(JNIEnv *env, jclass obj, jsho
 
     if (!srcDataAddr || !dstDataAddr) {
         printf("Error: NULL buffer address in copyAreaOp\n");
+        return;
+    }
+
+    if (width <= 0 || height <= 0 || srcX < 0 || srcY < 0 || dstX < 0 || dstY < 0 || srcStride <= 0 || dstStride <= 0) {
+        return;
+    }
+
+    jlong srcLength = (*env)->GetDirectBufferCapacity(env, srcData);
+    jlong dstLength = (*env)->GetDirectBufferCapacity(env, dstData);
+    jlong copyAmount = (jlong)width * 4;
+    jlong srcLastOffset = ((jlong)srcX + (jlong)(height - 1 + srcY) * srcStride) * 4;
+    jlong dstLastOffset = ((jlong)dstX + (jlong)(height - 1 + dstY) * dstStride) * 4;
+    if (srcLength <= 0 || dstLength <= 0 ||
+        (jlong)srcX + width > srcStride || (jlong)dstX + width > dstStride ||
+        srcLastOffset + copyAmount > srcLength || dstLastOffset + copyAmount > dstLength) {
+        printf("Error: Out-of-bounds copyAreaOp (size=%dx%d src=%d,%d/%d dst=%d,%d/%d)\n",
+               width, height, srcX, srcY, srcStride, dstX, dstY, dstStride);
         return;
     }
 
